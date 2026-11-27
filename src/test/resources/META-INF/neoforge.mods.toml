@@ -1,0 +1,15 @@
+modLoader = "javafml"
+loaderVersion = "[4,)"
+license = "CoFH - Don't Be A Jerk (Learn, Don't Steal)"
+
+[[mods]]
+modId = "thermal_innovation_tests"
+version = "1"
+displayName = "Thermal Innovation Tests"
+
+[[dependencies.thermal_innovation_tests]]
+modId = "thermal_innovation"
+type = "required"
+versionRange = "[11.0.1,)"
+ordering = "AFTER"
+side = "BOTH"

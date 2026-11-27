@@ -1,0 +1,26 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "key": {
+    "I": {
+      "tag": "c:ingots/iron"
+    },
+    "L": {
+      "tag": "c:ingots/lead"
+    },
+    "P": {
+      "item": "thermal:rf_coil"
+    },
+    "R": {
+      "tag": "c:dusts/redstone"
+    }
+  },
+  "pattern": [
+    "IRI",
+    "LIL",
+    " P "
+  ],
+  "result": {
+    "id": "thermal:flux_magnet"
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "key": {
+    "B": {
+      "item": "minecraft:glass_bottle"
+    },
+    "C": {
+      "tag": "c:ingots/copper"
+    },
+    "G": {
+      "tag": "c:gears/silver"
+    },
+    "R": {
+      "item": "thermal:cured_rubber"
+    },
+    "S": {
+      "tag": "c:strings"
+    }
+  },
+  "pattern": [
+    "C C",
+    "BGS",
+    "RCR"
+  ],
+  "result": {
+    "id": "thermal:potion_quiver"
+  }
+}

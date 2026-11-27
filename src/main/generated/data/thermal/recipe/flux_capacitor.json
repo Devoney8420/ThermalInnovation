@@ -1,0 +1,23 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "key": {
+    "L": {
+      "tag": "c:ingots/lead"
+    },
+    "P": {
+      "item": "thermal:rf_coil"
+    },
+    "R": {
+      "tag": "c:dusts/redstone"
+    }
+  },
+  "pattern": [
+    "RLR",
+    "LPL",
+    " R "
+  ],
+  "result": {
+    "id": "thermal:flux_capacitor"
+  }
+}

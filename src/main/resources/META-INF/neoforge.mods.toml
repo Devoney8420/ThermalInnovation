@@ -1,0 +1,47 @@
+modLoader = "javafml"
+loaderVersion = "[4,)"
+issueTrackerURL = "https://github.com/cofh/feedback"
+license = "CoFH - Don't Be A Jerk (Learn, Don't Steal)"
+
+[[mods]]
+modId = "thermal_innovation"
+version = "${mod_version}"
+displayName = "Thermal Innovation"
+updateJSONURL = "https://raw.github.com/cofh/version/main/thermal/update_innovation.json"
+displayURL = "https://teamcofh.com/"
+logoFile = "thermal_innovation.png"
+itemIcon = "thermal:flux_drill"
+credits = "Team CoFH"
+authors = "King Lemming"
+description = '''
+Thermal Technology marches on. Adds Thermal-style tools and equipment!
+
+Contains player-centric power - useful tools, gadgets, and armor.
+'''
+[[dependencies.thermal_innovation]]
+modId = "minecraft"
+type = "required"
+versionRange = "[${mc_version}]"
+ordering = "AFTER"
+side = "BOTH"
+
+[[dependencies.thermal_innovation]]
+modId = "neoforge"
+type = "required"
+versionRange = "[${neo_version},)"
+ordering = "AFTER"
+side = "BOTH"
+
+[[dependencies.thermal_innovation]]
+modId = "cofh_core"
+type = "required"
+versionRange = "${cofh_core_version_range}"
+ordering = "AFTER"
+side = "BOTH"
+
+[[dependencies.thermal_innovation]]
+modId = "thermal"
+type = "required"
+versionRange = "${thermal_core_version_range}"
+ordering = "AFTER"
+side = "BOTH"
