@@ -1,5 +1,7 @@
 package cofh.thermal.innovation.common.item;
 
+import net.minecraft.world.item.component.DyedItemColor;
+import net.minecraft.core.component.DataComponents;
 import cofh.core.common.item.IMultiModeItem;
 import cofh.core.compat.curios.CuriosProxy;
 import cofh.core.util.ProxyUtils;
@@ -20,10 +22,8 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.DyeableLeatherItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
-import net.minecraft.world.item.Vanishable;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.BlockHitResult;
@@ -46,7 +46,7 @@ import static cofh.thermal.lib.util.ThermalAugmentRules.createAllowValidator;
 import static net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction.EXECUTE;
 import static net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction.SIMULATE;
 
-public class FluidReservoirItem extends FluidContainerItemAugmentable implements IColorableItem, DyeableLeatherItem, IMultiModeItem, Vanishable {
+public class FluidReservoirItem extends FluidContainerItemAugmentable implements IColorableItem, IMultiModeItem {
 
     protected static final int FILL = 0;
     protected static final int EMPTY = 1;
@@ -100,7 +100,7 @@ public class FluidReservoirItem extends FluidContainerItemAugmentable implements
             }
             var handler = equip.getCapability(Capabilities.FluidHandler.ITEM);
             if (handler != null) {
-                this.drainInternal(stack, handler.fill(new FluidStack(getFluid(stack), Math.min(getFluidAmount(stack), BUCKET_VOLUME)), EXECUTE), player.abilities.instabuild ? SIMULATE : EXECUTE);
+                this.drainInternal(stack, handler.fill(getFluid(stack).copyWithAmount(Math.min(getFluidAmount(stack), BUCKET_VOLUME)), EXECUTE), player.getAbilities().instabuild ? SIMULATE : EXECUTE);
             }
         }
         CuriosProxy.getAllWorn(player).ifPresent(c -> {
@@ -111,7 +111,7 @@ public class FluidReservoirItem extends FluidContainerItemAugmentable implements
                 }
                 var handler = equip.getCapability(Capabilities.FluidHandler.ITEM);
                 if (handler != null) {
-                    this.drainInternal(stack, handler.fill(new FluidStack(getFluid(stack), Math.min(getFluidAmount(stack), BUCKET_VOLUME)), EXECUTE), player.abilities.instabuild ? SIMULATE : EXECUTE);
+                    this.drainInternal(stack, handler.fill(getFluid(stack).copyWithAmount(Math.min(getFluidAmount(stack), BUCKET_VOLUME)), EXECUTE), player.getAbilities().instabuild ? SIMULATE : EXECUTE);
                 }
             }
         });
@@ -125,7 +125,7 @@ public class FluidReservoirItem extends FluidContainerItemAugmentable implements
         }
         if (player.isSecondaryUseActive()) {
             setActive(stack, !isActive(stack));
-            player.level.playSound(null, player.blockPosition(), SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.2F, isActive(stack) ? 0.8F : 0.5F);
+            player.level().playSound(null, player.blockPosition(), SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.2F, isActive(stack) ? 0.8F : 0.5F);
             return true;
         }
         if (getMode(stack) == FILL) {
@@ -157,7 +157,7 @@ public class FluidReservoirItem extends FluidContainerItemAugmentable implements
             if (player.mayUseItemAt(pos, sideHit, stack)) {
                 FluidActionResult result = FluidUtil.tryPickUpFluid(stack, player, world, pos, sideHit);
                 if (result.isSuccess()) {
-                    if (!player.abilities.instabuild) {
+                    if (!player.getAbilities().instabuild) {
                         player.setItemInHand(hand, result.getResult());
                         player.awardStat(Stats.ITEM_USED.get(this));
                     }
@@ -187,9 +187,9 @@ public class FluidReservoirItem extends FluidContainerItemAugmentable implements
         if (world.mayInteract(player, pos)) {
             BlockPos targetPos = pos.relative(sideHit);
             if (player.mayUseItemAt(targetPos, sideHit.getOpposite(), stack)) {
-                FluidActionResult result = FluidUtil.tryPlaceFluid(player, world, hand, targetPos, stack, new FluidStack(getFluid(stack), BUCKET_VOLUME));
+                FluidActionResult result = FluidUtil.tryPlaceFluid(player, world, hand, targetPos, stack, getFluid(stack).copyWithAmount(BUCKET_VOLUME));
                 if (result.isSuccess()) {
-                    if (!player.abilities.instabuild) {
+                    if (!player.getAbilities().instabuild) {
                         player.setItemInHand(hand, result.getResult());
                         player.awardStat(Stats.ITEM_USED.get(this));
                     }
@@ -231,7 +231,7 @@ public class FluidReservoirItem extends FluidContainerItemAugmentable implements
     @Override
     public void onModeChange(Player player, ItemStack stack) {
 
-        player.level.playSound(null, player.blockPosition(), getMode(stack) == FILL ? SoundEvents.BOTTLE_FILL : SoundEvents.BOTTLE_EMPTY, SoundSource.PLAYERS, 0.6F, 1.0F);
+        player.level().playSound(null, player.blockPosition(), getMode(stack) == FILL ? SoundEvents.BOTTLE_FILL : SoundEvents.BOTTLE_EMPTY, SoundSource.PLAYERS, 0.6F, 1.0F);
         ProxyUtils.setOverlayMessage(player, Component.translatable("info.thermal.reservoir.mode." + getMode(stack)));
     }
     // endregion
@@ -241,12 +241,11 @@ public class FluidReservoirItem extends FluidContainerItemAugmentable implements
     public int getColor(ItemStack item, int colorIndex) {
 
         if (colorIndex == 1) {
-            CompoundTag nbt = item.getTagElement("display");
-            return nbt != null && nbt.contains("color", 99) ? nbt.getInt("color") : 0xFFFFFF;
+            return DyedItemColor.getOrDefault(item, 0xFFFFFFFF);
         } else if (colorIndex == 2) {
-            return getFluidAmount(item) > 0 ? FluidHelper.color(getFluid(item)) : 0xFFFFFF;
+            return getFluidAmount(item) > 0 ? FluidHelper.color(getFluid(item)) | 0xFF000000 : 0xFFFFFFFF;
         }
-        return 0xFFFFFF;
+        return 0xFFFFFFFF;
     }
     // endregion
 }

@@ -1,5 +1,7 @@
 package cofh.thermal.innovation.common.item;
 
+import net.minecraft.world.item.component.DyedItemColor;
+import net.minecraft.core.component.DataComponents;
 import cofh.core.common.item.IMultiModeItem;
 import cofh.core.compat.curios.CuriosProxy;
 import cofh.core.util.ProxyUtils;
@@ -19,10 +21,8 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.DyeableLeatherItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
-import net.minecraft.world.item.Vanishable;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.capabilities.Capabilities;
@@ -34,7 +34,7 @@ import java.util.List;
 import static cofh.lib.util.helpers.StringHelper.getTextComponent;
 import static cofh.thermal.lib.util.ThermalAugmentRules.ENERGY_STORAGE_VALIDATOR;
 
-public class RFCapacitorItem extends EnergyContainerItemAugmentable implements IColorableItem, DyeableLeatherItem, IMultiModeItem, IEnergyContainerItem, Vanishable {
+public class RFCapacitorItem extends EnergyContainerItemAugmentable implements IColorableItem, IMultiModeItem, IEnergyContainerItem {
 
     protected static final int EQUIPMENT = 0;
     protected static final int INVENTORY = 1;
@@ -43,12 +43,18 @@ public class RFCapacitorItem extends EnergyContainerItemAugmentable implements I
 
         super(builder, maxEnergy, maxTransfer);
 
-        ProxyUtils.registerItemModelProperty(this, new ResourceLocation("color"), (stack, world, entity, seed) -> (hasCustomColor(stack) ? 1.0F : 0));
-        ProxyUtils.registerItemModelProperty(this, new ResourceLocation("state"), (stack, world, entity, seed) -> (isActive(stack) ? 0.5F : 0) + (getMode(stack) / 8.0F));
+        ProxyUtils.registerItemModelProperty(this, ResourceLocation.parse("color"), (stack, world, entity, seed) -> (stack.has(DataComponents.DYED_COLOR) ? 1.0F : 0));
+        ProxyUtils.registerItemModelProperty(this, ResourceLocation.parse("state"), (stack, world, entity, seed) -> (isActive(stack) ? 0.5F : 0) + (getMode(stack) / 8.0F));
         ProxyUtils.registerColorable(this);
 
         numSlots = () -> ThermalCoreConfig.storageAugments;
         augValidator = ENERGY_STORAGE_VALIDATOR;
+    }
+
+    @Override
+    public int getColor(ItemStack stack, int tintIndex) {
+
+        return tintIndex == 0 ? DyedItemColor.getOrDefault(stack, 0xFFFFFFFF) : 0xFFFFFFFF;
     }
 
     @Override
@@ -91,10 +97,10 @@ public class RFCapacitorItem extends EnergyContainerItemAugmentable implements I
                 equipment = player.getAllSlots();
                 break;
             case INVENTORY:
-                equipment = player.inventory.items;
+                equipment = player.getInventory().items;
                 break;
             default:
-                equipment = Iterables.concat(Arrays.asList(player.inventory.items, player.inventory.armor, player.inventory.offhand));
+                equipment = Iterables.concat(Arrays.asList(player.getInventory().items, player.getInventory().armor, player.getInventory().offhand));
         }
         int extract = this.getExtract(stack);
         for (ItemStack equip : equipment) {
@@ -103,7 +109,7 @@ public class RFCapacitorItem extends EnergyContainerItemAugmentable implements I
             }
             var handler = equip.getCapability(Capabilities.EnergyStorage.ITEM);
             if (handler != null) {
-                this.extractEnergy(stack, handler.receiveEnergy(Math.min(extract, this.getEnergyStored(stack)), false), player.abilities.instabuild);
+                this.extractEnergy(stack, handler.receiveEnergy(Math.min(extract, this.getEnergyStored(stack)), false), player.getAbilities().instabuild);
             }
         }
         if (getMode(stack) != INVENTORY) {
@@ -115,7 +121,7 @@ public class RFCapacitorItem extends EnergyContainerItemAugmentable implements I
                     }
                     var handler = equip.getCapability(Capabilities.EnergyStorage.ITEM);
                     if (handler != null) {
-                        this.extractEnergy(stack, handler.receiveEnergy(Math.min(extract, this.getEnergyStored(stack)), false), player.abilities.instabuild);
+                        this.extractEnergy(stack, handler.receiveEnergy(Math.min(extract, this.getEnergyStored(stack)), false), player.getAbilities().instabuild);
                     }
                 }
             });
@@ -130,7 +136,7 @@ public class RFCapacitorItem extends EnergyContainerItemAugmentable implements I
         }
         if (player.isSecondaryUseActive()) {
             setActive(stack, !isActive(stack));
-            player.level.playSound(null, player.blockPosition(), SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.2F, isActive(stack) ? 0.8F : 0.5F);
+            player.level().playSound(null, player.blockPosition(), SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.2F, isActive(stack) ? 0.8F : 0.5F);
             return true;
         }
         return false;
@@ -147,7 +153,7 @@ public class RFCapacitorItem extends EnergyContainerItemAugmentable implements I
     @Override
     public void onModeChange(Player player, ItemStack stack) {
 
-        player.level.playSound(null, player.blockPosition(), SoundEvents.LEVER_CLICK, SoundSource.PLAYERS, 0.4F, (isActive(stack) ? 0.7F : 0.5F) + 0.1F * getMode(stack));
+        player.level().playSound(null, player.blockPosition(), SoundEvents.LEVER_CLICK, SoundSource.PLAYERS, 0.4F, (isActive(stack) ? 0.7F : 0.5F) + 0.1F * getMode(stack));
         ProxyUtils.setOverlayMessage(player, Component.translatable("info.thermal.capacitor.mode." + getMode(stack)));
     }
     // endregion

@@ -14,7 +14,7 @@ import net.minecraft.client.renderer.block.model.ItemOverrides;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.client.resources.model.*;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.nbt.CompoundTag;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
@@ -72,7 +72,7 @@ public final class FluidReservoirItemModel implements IUnbakedGeometry<FluidRese
     }
 
     @Override
-    public BakedModel bake(IGeometryBakingContext context, ModelBaker baker, Function<Material, TextureAtlasSprite> spriteGetter, ModelState modelState, ItemOverrides overrides, ResourceLocation modelLocation) {
+    public BakedModel bake(IGeometryBakingContext context, ModelBaker baker, Function<Material, TextureAtlasSprite> spriteGetter, ModelState modelState, ItemOverrides overrides) {
 
         Material particleLocation = context.hasMaterial("particle") ? context.getMaterial("particle") : null;
         Material fluidMaskLocation = context.hasMaterial("fluid_mask") ? context.getMaterial("fluid_mask") : null;
@@ -99,7 +99,7 @@ public final class FluidReservoirItemModel implements IUnbakedGeometry<FluidRese
         if (particleSprite == null) {
             particleSprite = fluidSprite != null ? fluidSprite : spriteGetter.apply(baseLocations[0]);
         }
-        var itemContext = StandaloneGeometryBakingContext.builder(context).withGui3d(false).withUseBlockLight(false).build(modelLocation);
+        var itemContext = StandaloneGeometryBakingContext.builder(context).withGui3d(false).withUseBlockLight(false).build(ResourceLocation.fromNamespaceAndPath(ID_THERMAL_INNOVATION, "reservoir_override"));
         var modelBuilder = CompositeModel.Baked.builder(itemContext, particleSprite, new ContainedFluidOverrideHandler(baker, itemContext, this), context.getTransforms());
         var normalRenderTypes = getLayerRenderTypes();
 
@@ -107,14 +107,14 @@ public final class FluidReservoirItemModel implements IUnbakedGeometry<FluidRese
         if (modeLayer != null) {
             var modeSprite = spriteGetter.apply(modeLayer);
             var unbaked = UnbakedGeometryHelper.createUnbakedItemElements(0, modeSprite);
-            var quads = UnbakedGeometryHelper.bakeElements(unbaked, $ -> modeSprite, modelState, modelLocation);
+            var quads = UnbakedGeometryHelper.bakeElements(unbaked, $ -> modeSprite, modelState);
             modelBuilder.addQuads(normalRenderTypes, quads);
         }
         Material frameLayer = color ? colorLocations[mode % 2] : baseLocations[mode % 2];
         if (frameLayer != null) {
             var frameSprite = spriteGetter.apply(frameLayer);
             var unbaked = UnbakedGeometryHelper.createUnbakedItemElements(1, frameSprite);
-            var quads = UnbakedGeometryHelper.bakeElements(unbaked, $ -> frameSprite, modelState, modelLocation);
+            var quads = UnbakedGeometryHelper.bakeElements(unbaked, $ -> frameSprite, modelState);
             modelBuilder.addQuads(normalRenderTypes, quads);
         }
 
@@ -124,7 +124,7 @@ public final class FluidReservoirItemModel implements IUnbakedGeometry<FluidRese
                 // Fluid layer
                 var transformedState = new SimpleModelState(modelState.getRotation().compose(FLUID_TRANSFORM), modelState.isUvLocked());
                 var unbaked = UnbakedGeometryHelper.createUnbakedItemMaskElements(2, templateSprite); // Use template as mask
-                var quads = UnbakedGeometryHelper.bakeElements(unbaked, $ -> fluidSprite, transformedState, modelLocation); // Bake with fluid texture
+                var quads = UnbakedGeometryHelper.bakeElements(unbaked, $ -> fluidSprite, transformedState); // Bake with fluid texture
 
                 var unlit = fluid.getFluidType().getLightLevel() > 0;
                 var renderTypes = getLayerRenderTypes();
@@ -150,7 +150,7 @@ public final class FluidReservoirItemModel implements IUnbakedGeometry<FluidRese
 
             FluidStack stack = FluidStack.EMPTY;
             if (jsonObject.has("fluid")) {
-                ResourceLocation fluidName = new ResourceLocation(jsonObject.get("fluid").getAsString());
+                ResourceLocation fluidName = ResourceLocation.parse(jsonObject.get("fluid").getAsString());
                 Fluid fluid = BuiltInRegistries.FLUID.get(fluidName);
                 if (fluid != null) {
                     stack = new FluidStack(fluid, BUCKET_VOLUME);
@@ -182,14 +182,13 @@ public final class FluidReservoirItemModel implements IUnbakedGeometry<FluidRese
             int mode = ((IMultiModeItem) stack.getItem()).getMode(stack);
             boolean active = ((ICoFHItem) stack.getItem()).isActive(stack);
 
-            CompoundTag nbt = stack.getTagElement("display");
-            boolean color = nbt != null && nbt.contains("color", 99);
+            boolean color = stack.has(DataComponents.DYED_COLOR);
 
             FluidStack fluidStack = FluidHelper.getFluidContainedInItem(stack);
             List<Integer> fluidHash = Arrays.asList(mode + (active ? 2 : 0) + (color ? 4 : 0), FluidHelper.fluidHashcode(fluidStack));
             if (!cache.containsKey(fluidHash)) {
                 FluidReservoirItemModel unbaked = this.parent.withProperties(fluidStack, mode, active, color);
-                BakedModel bakedModel = unbaked.bake(owner, baker, Material::sprite, BlockModelRotation.X0_Y0, this, new ResourceLocation(ID_THERMAL_INNOVATION, "reservoir_override"));
+                BakedModel bakedModel = unbaked.bake(owner, baker, Material::sprite, BlockModelRotation.X0_Y0, this);
                 cache.put(fluidHash, bakedModel);
                 return bakedModel;
             }

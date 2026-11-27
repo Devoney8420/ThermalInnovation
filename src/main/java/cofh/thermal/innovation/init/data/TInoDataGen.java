@@ -5,13 +5,13 @@ import cofh.thermal.innovation.init.data.providers.TInoTagsProvider;
 import net.minecraft.data.DataGenerator;
 import net.minecraft.data.PackOutput;
 import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.Mod;
+import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.common.data.ExistingFileHelper;
 import net.neoforged.neoforge.data.event.GatherDataEvent;
 
 import static cofh.lib.util.constants.ModIds.ID_THERMAL_INNOVATION;
 
-@Mod.EventBusSubscriber (bus = Mod.EventBusSubscriber.Bus.MOD, modid = ID_THERMAL_INNOVATION)
+@EventBusSubscriber(modid = ID_THERMAL_INNOVATION)
 public class TInoDataGen {
 
     @SubscribeEvent
@@ -25,7 +25,7 @@ public class TInoDataGen {
         gen.addProvider(event.includeServer(), blockTags);
         gen.addProvider(event.includeServer(), new TInoTagsProvider.Item(output, event.getLookupProvider(), blockTags.contentsGetter(), exFileHelper));
 
-        gen.addProvider(event.includeServer(), new TInoRecipeProvider(output));
+        gen.addProvider(event.includeServer(), new TInoRecipeProvider(output, event.getLookupProvider()));
     }
 
 }

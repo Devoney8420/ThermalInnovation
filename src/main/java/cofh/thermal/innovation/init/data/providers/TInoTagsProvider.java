@@ -13,7 +13,7 @@ import java.util.concurrent.CompletableFuture;
 
 import static cofh.lib.util.constants.ModIds.ID_THERMAL;
 import static cofh.thermal.core.ThermalCore.ITEMS;
-import static cofh.thermal.innovation.init.registries.TInoIDs.ID_FLUX_DRILL;
+import static cofh.thermal.innovation.init.registries.TInoIDs.*;
 
 public class TInoTagsProvider {
 
@@ -44,6 +44,15 @@ public class TInoTagsProvider {
         protected void addTags(HolderLookup.Provider pProvider) {
 
             tag(ItemTags.CLUSTER_MAX_HARVESTABLES).add(ITEMS.get(ID_FLUX_DRILL));
+            tag(ItemTags.MINING_ENCHANTABLE).add(ITEMS.get(ID_FLUX_DRILL), ITEMS.get(ID_FLUX_SAW));
+            tag(ItemTags.MINING_LOOT_ENCHANTABLE).add(ITEMS.get(ID_FLUX_DRILL), ITEMS.get(ID_FLUX_SAW));
+            var dyeable = tag(ItemTags.DYEABLE);
+            var vanishing = tag(ItemTags.VANISHING_ENCHANTABLE);
+            for (String id : new String[]{ID_FLUX_DRILL, ID_FLUX_SAW, ID_FLUX_CAPACITOR, ID_FLUX_MAGNET,
+                    ID_FLUID_RESERVOIR, ID_POTION_INFUSER, ID_POTION_QUIVER}) {
+                dyeable.add(ITEMS.get(id));
+                vanishing.add(ITEMS.get(id));
+            }
         }
 
     }

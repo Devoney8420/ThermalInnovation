@@ -1,5 +1,9 @@
 package cofh.thermal.innovation.common.item;
 
+import net.minecraft.world.item.alchemy.PotionContents;
+import net.minecraft.world.item.component.CustomData;
+import net.minecraft.world.item.component.DyedItemColor;
+import net.minecraft.core.component.DataComponents;
 import cofh.core.common.capability.CoreCapabilities;
 import cofh.core.common.item.IMultiModeItem;
 import cofh.core.util.ProxyUtils;
@@ -22,7 +26,7 @@ import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.item.*;
-import net.minecraft.world.item.alchemy.PotionUtils;
+import cofh.core.common.fluid.PotionFluid;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.capabilities.Capabilities;
@@ -46,7 +50,7 @@ import static cofh.thermal.lib.util.ThermalAugmentRules.createAllowValidator;
 import static net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction.EXECUTE;
 import static net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction.SIMULATE;
 
-public class PotionQuiverItem extends FluidContainerItemAugmentable implements IColorableItem, DyeableLeatherItem, IMultiModeItem, Vanishable {
+public class PotionQuiverItem extends FluidContainerItemAugmentable implements IColorableItem, IMultiModeItem {
 
     protected int fluidPerUse = 50;
 
@@ -56,9 +60,9 @@ public class PotionQuiverItem extends FluidContainerItemAugmentable implements I
 
         this(builder, fluidCapacity, arrowCapacity, FluidHelper::hasPotionTag);
 
-        ProxyUtils.registerItemModelProperty(this, new ResourceLocation("color"), (stack, world, entity, seed) -> (hasCustomColor(stack) ? 1.0F : 0));
-        ProxyUtils.registerItemModelProperty(this, new ResourceLocation("arrows"), (stack, world, entity, seed) -> getStoredArrows(stack) / (float) getMaxArrows(stack));
-        ProxyUtils.registerItemModelProperty(this, new ResourceLocation("state"), (stack, world, entity, seed) -> (getFluidAmount(stack) > 0 ? 0.5F : 0) + (getMode(stack) > 0 ? 0.25F : 0));
+        ProxyUtils.registerItemModelProperty(this, ResourceLocation.parse("color"), (stack, world, entity, seed) -> (stack.has(DataComponents.DYED_COLOR) ? 1.0F : 0));
+        ProxyUtils.registerItemModelProperty(this, ResourceLocation.parse("arrows"), (stack, world, entity, seed) -> getStoredArrows(stack) / (float) getMaxArrows(stack));
+        ProxyUtils.registerItemModelProperty(this, ResourceLocation.parse("state"), (stack, world, entity, seed) -> (getFluidAmount(stack) > 0 ? 0.5F : 0) + (getMode(stack) > 0 ? 0.25F : 0));
         ProxyUtils.registerColorable(this);
 
         numSlots = () -> ThermalCoreConfig.toolAugments;
@@ -91,7 +95,7 @@ public class PotionQuiverItem extends FluidContainerItemAugmentable implements I
 
         FluidStack fluid = getFluid(stack);
         List<MobEffectInstance> effects = new ArrayList<>();
-        for (MobEffectInstance effect : PotionUtils.getAllEffects(fluid.getTag())) {
+        for (MobEffectInstance effect : PotionFluid.potionContents(fluid).getAllEffects()) {
             effects.add(new MobEffectInstance(effect.getEffect(), getEffectDuration(effect, stack), getEffectAmplifier(effect, stack), effect.isAmbient(), effect.isVisible()));
         }
         potionTooltip(stack, worldIn, tooltip, flagIn, effects, 0.125F);
@@ -128,13 +132,12 @@ public class PotionQuiverItem extends FluidContainerItemAugmentable implements I
     // region HELPERS
     protected void setAttributesFromAugment(ItemStack container, CompoundTag augmentData) {
 
-        CompoundTag subTag = container.getTagElement(TAG_PROPERTIES);
-        if (subTag == null) {
-            return;
-        }
-        setAttributeFromAugmentAdd(subTag, augmentData, TAG_AUGMENT_POTION_AMPLIFIER);
-        setAttributeFromAugmentAdd(subTag, augmentData, TAG_AUGMENT_POTION_DURATION);
-
+        CustomData.update(DataComponents.CUSTOM_DATA, container, data -> {
+            CompoundTag subTag = data.getCompound(TAG_PROPERTIES);
+            setAttributeFromAugmentAdd(subTag, augmentData, TAG_AUGMENT_POTION_AMPLIFIER);
+            setAttributeFromAugmentAdd(subTag, augmentData, TAG_AUGMENT_POTION_DURATION);
+            data.put(TAG_PROPERTIES, subTag);
+        });
         super.setAttributesFromAugment(container, augmentData);
     }
 
@@ -154,7 +157,7 @@ public class PotionQuiverItem extends FluidContainerItemAugmentable implements I
                 }
             }
         } else {
-            if (player.abilities.instabuild) {
+            if (player.getAbilities().instabuild) {
                 putArrows(stack, getMaxArrows(stack), false);
             } else {
                 ItemStack arrows = findArrows(player);
@@ -167,7 +170,7 @@ public class PotionQuiverItem extends FluidContainerItemAugmentable implements I
 
     protected int getStoredArrows(ItemStack stack) {
 
-        return isCreative(stack, ITEM) ? getMaxArrows(stack) : stack.getOrCreateTag().getInt(TAG_ARROWS);
+        return isCreative(stack, ITEM) ? getMaxArrows(stack) : stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag().getInt(TAG_ARROWS);
     }
 
     protected int getMaxArrows(ItemStack stack) {
@@ -179,11 +182,10 @@ public class PotionQuiverItem extends FluidContainerItemAugmentable implements I
     protected int putArrows(ItemStack stack, int maxArrows, boolean simulate) {
 
         int stored = getStoredArrows(stack);
-        int toAdd = Math.min(maxArrows, getMaxArrows(stack) - stored);
+        int toAdd = Math.min(maxArrows, Math.max(0, getMaxArrows(stack) - stored));
 
         if (!simulate && !isCreative(stack, ITEM)) {
-            stored += toAdd;
-            stack.getOrCreateTag().putInt(TAG_ARROWS, stored);
+            CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> tag.putInt(TAG_ARROWS, stored + toAdd));
         }
         return toAdd;
     }
@@ -193,11 +195,10 @@ public class PotionQuiverItem extends FluidContainerItemAugmentable implements I
         if (isCreative(stack, ITEM)) {
             return maxArrows;
         }
-        int stored = Math.min(stack.getOrCreateTag().getInt(TAG_ARROWS), getMaxArrows(stack));
+        int stored = getStoredArrows(stack);
         int toRemove = Math.min(maxArrows, stored);
         if (!simulate) {
-            stored -= toRemove;
-            stack.getOrCreateTag().putInt(TAG_ARROWS, stored);
+            CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> tag.putInt(TAG_ARROWS, stored - toRemove));
         }
         return toRemove;
     }
@@ -221,12 +222,11 @@ public class PotionQuiverItem extends FluidContainerItemAugmentable implements I
     public int getColor(ItemStack item, int colorIndex) {
 
         if (colorIndex == 0) {
-            CompoundTag nbt = item.getTagElement("display");
-            return nbt != null && nbt.contains("color", 99) ? nbt.getInt("color") : 0xFFFFFF;
+            return DyedItemColor.getOrDefault(item, 0xFFFFFFFF);
         } else if (colorIndex == 2) {
-            return getFluidAmount(item) > 0 ? FluidHelper.color(getFluid(item)) : 0xFFFFFF;
+            return getFluidAmount(item) > 0 ? FluidHelper.color(getFluid(item)) | 0xFF000000 : 0xFFFFFFFF;
         }
-        return 0xFFFFFF;
+        return 0xFFFFFFFF;
     }
     // endregion
 
@@ -234,7 +234,7 @@ public class PotionQuiverItem extends FluidContainerItemAugmentable implements I
     @Override
     public void onModeChange(Player player, ItemStack stack) {
 
-        player.level.playSound(null, player.blockPosition(), SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.4F, 0.6F + 0.2F * getMode(stack));
+        player.level().playSound(null, player.blockPosition(), SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.4F, 0.6F + 0.2F * getMode(stack));
         ProxyUtils.setOverlayMessage(player, Component.translatable("info.thermal.quiver.mode." + getMode(stack)));
     }
     // endregion
@@ -260,7 +260,7 @@ public class PotionQuiverItem extends FluidContainerItemAugmentable implements I
         public void onArrowLoosed(Player shooter) {
 
             if (shooter != null) {
-                if (!shooter.abilities.instabuild) {
+                if (!shooter.getAbilities().instabuild) {
                     quiverItem.removeArrows(container, 1, false);
                     drain(quiverItem.fluidPerUse, quiverItem.getMode(container) == 1 ? EXECUTE : SIMULATE);
                 }
@@ -275,20 +275,21 @@ public class PotionQuiverItem extends FluidContainerItemAugmentable implements I
 
             if (quiverItem.getMode(container) == 1 && fluid != null && fluid.getAmount() >= quiverItem.fluidPerUse) {
                 List<MobEffectInstance> effects = new ArrayList<>();
-                for (MobEffectInstance effect : PotionUtils.getAllEffects(fluid.getTag())) {
+                for (MobEffectInstance effect : PotionFluid.potionContents(fluid).getAllEffects()) {
                     effects.add(new MobEffectInstance(effect.getEffect(), quiverItem.getEffectDuration(effect, container), quiverItem.getEffectAmplifier(effect, container), effect.isAmbient(), effect.isVisible()));
                 }
-                arrowStack = PotionUtils.setCustomEffects(new ItemStack(Items.TIPPED_ARROW), effects);
-                return ((TippedArrowItem) arrowStack.getItem()).createArrow(world, arrowStack, shooter);
+                arrowStack = new ItemStack(Items.TIPPED_ARROW);
+                arrowStack.set(DataComponents.POTION_CONTENTS, new PotionContents(java.util.Optional.empty(), PotionFluid.potionContents(fluid).customColor(), effects));
+                return ((TippedArrowItem) arrowStack.getItem()).createArrow(world, arrowStack, shooter, null);
             }
             arrowStack = new ItemStack(Items.ARROW);
-            return ((ArrowItem) arrowStack.getItem()).createArrow(world, arrowStack, shooter);
+            return ((ArrowItem) arrowStack.getItem()).createArrow(world, arrowStack, shooter, null);
         }
 
         @Override
         public boolean isEmpty(Player shooter) {
 
-            if (quiverItem.isCreative(container, ITEM) || (shooter != null && shooter.abilities.instabuild)) {
+            if (quiverItem.isCreative(container, ITEM) || (shooter != null && shooter.getAbilities().instabuild)) {
                 return false;
             }
             return quiverItem.getStoredArrows(container) <= 0;
@@ -297,7 +298,7 @@ public class PotionQuiverItem extends FluidContainerItemAugmentable implements I
         @Override
         public boolean isInfinite(ItemStack bow, Player shooter) {
 
-            return shooter != null && shooter.abilities.instabuild || getItemEnchantmentLevel(Enchantments.INFINITY_ARROWS, bow) > 0;
+            return shooter != null && shooter.getAbilities().instabuild || getItemEnchantmentLevel(Enchantments.INFINITY, bow) > 0;
         }
 
     }

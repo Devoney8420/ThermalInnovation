@@ -1,5 +1,9 @@
 package cofh.thermal.innovation.common.item;
 
+import net.minecraft.world.item.component.DyedItemColor;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.world.item.component.CustomData;
+import net.minecraft.core.component.DataComponents;
 import cofh.core.common.item.IMultiModeItem;
 import cofh.core.util.ProxyUtils;
 import cofh.core.util.filter.EmptyFilter;
@@ -28,10 +32,8 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySelector;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.DyeableLeatherItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
-import net.minecraft.world.item.Vanishable;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
@@ -49,7 +51,7 @@ import static cofh.lib.util.helpers.StringHelper.getTextComponent;
 import static cofh.thermal.core.init.registries.TCoreSounds.SOUND_MAGNET;
 import static cofh.thermal.lib.util.ThermalAugmentRules.createAllowValidator;
 
-public class RFMagnetItem extends EnergyContainerItemAugmentable implements IColorableItem, DyeableLeatherItem, IFilterableItem, IMultiModeItem, IEnergyContainerItem, Vanishable {
+public class RFMagnetItem extends EnergyContainerItemAugmentable implements IColorableItem, IFilterableItem, IMultiModeItem, IEnergyContainerItem {
 
     protected static final int MAP_CAPACITY = 128;
     protected static final WeakHashMap<ItemStack, IFilter> FILTERS = new WeakHashMap<>(MAP_CAPACITY);
@@ -68,12 +70,18 @@ public class RFMagnetItem extends EnergyContainerItemAugmentable implements ICol
 
         super(builder, maxEnergy, maxTransfer);
 
-        ProxyUtils.registerItemModelProperty(this, new ResourceLocation("color"), (stack, world, entity, seed) -> (hasCustomColor(stack) ? 1.0F : 0));
-        ProxyUtils.registerItemModelProperty(this, new ResourceLocation("state"), (stack, world, entity, seed) -> (getEnergyStored(stack) > 0 ? 0.5F : 0) + (getMode(stack) > 0 ? 0.25F : 0));
+        ProxyUtils.registerItemModelProperty(this, ResourceLocation.parse("color"), (stack, world, entity, seed) -> (stack.has(DataComponents.DYED_COLOR) ? 1.0F : 0));
+        ProxyUtils.registerItemModelProperty(this, ResourceLocation.parse("state"), (stack, world, entity, seed) -> (getEnergyStored(stack) > 0 ? 0.5F : 0) + (getMode(stack) > 0 ? 0.25F : 0));
         ProxyUtils.registerColorable(this);
 
         numSlots = () -> ThermalCoreConfig.toolAugments;
         augValidator = createAllowValidator(TAG_AUGMENT_TYPE_UPGRADE, TAG_AUGMENT_TYPE_RF, TAG_AUGMENT_TYPE_AREA_EFFECT, TAG_AUGMENT_TYPE_FILTER);
+    }
+
+    @Override
+    public int getColor(ItemStack stack, int tintIndex) {
+
+        return tintIndex == 0 ? DyedItemColor.getOrDefault(stack, 0xFFFFFFFF) : 0xFFFFFFFF;
     }
 
     @Override
@@ -124,12 +132,11 @@ public class RFMagnetItem extends EnergyContainerItemAugmentable implements ICol
         if (!Utils.timeCheckQuarter()) {
             return;
         }
-        if (Utils.isClientWorld(worldIn) || Utils.isFakePlayer(entityIn) || getMode(stack) <= 0) {
+        if (Utils.isClientWorld(worldIn) || !(entityIn instanceof Player player) || Utils.isFakePlayer(player) || getMode(stack) <= 0) {
             return;
         }
-        Player player = (Player) entityIn;
 
-        if (getEnergyStored(stack) < energyPerItem && !player.abilities.instabuild) {
+        if (getEnergyStored(stack) < energyPerItem && !player.getAbilities().instabuild) {
             return;
         }
         int radius = getRadius(stack);
@@ -148,7 +155,7 @@ public class RFMagnetItem extends EnergyContainerItemAugmentable implements ICol
                 }
             }
         } else {
-            Predicate<ItemStack> filterRules = getFilter(stack).getItemRules();
+            Predicate<ItemStack> filterRules = getFilter(stack, worldIn.registryAccess()).getItemRules();
             int itemCount = 0;
             for (ItemEntity item : items) {
                 if (obeyPickupDelay && item.hasPickUpDelay() || item.getPersistentData().getBoolean(TAG_CONVEYOR_COMPAT) || !filterRules.test(item.getItem())) {
@@ -162,7 +169,7 @@ public class RFMagnetItem extends EnergyContainerItemAugmentable implements ICol
                     }
                 }
             }
-            if (!player.abilities.instabuild) {
+            if (!player.getAbilities().instabuild) {
                 extractEnergy(stack, energyPerItem * itemCount, false);
             }
         }
@@ -176,7 +183,7 @@ public class RFMagnetItem extends EnergyContainerItemAugmentable implements ICol
         }
         if (player.isSecondaryUseActive() && hand == InteractionHand.MAIN_HAND) {
             return player instanceof ServerPlayer && openFilterGui((ServerPlayer) player, stack);
-        } else if (getEnergyStored(stack) >= energyPerUse || player.abilities.instabuild) {
+        } else if (getEnergyStored(stack) >= energyPerUse || player.getAbilities().instabuild) {
             BlockHitResult traceResult = RayTracer.retrace(player, REACH);
             if (traceResult.getType() != HitResult.Type.BLOCK) {
                 return false;
@@ -197,7 +204,7 @@ public class RFMagnetItem extends EnergyContainerItemAugmentable implements ICol
                     }
                 }
             } else {
-                Predicate<ItemStack> filterRules = getFilter(stack).getItemRules();
+                Predicate<ItemStack> filterRules = getFilter(stack, world.registryAccess()).getItemRules();
                 int itemCount = 0;
                 for (ItemEntity item : items) {
                     if (obeyPickupDelay && item.hasPickUpDelay() || item.getPersistentData().getBoolean(TAG_CONVEYOR_COMPAT) || !filterRules.test(item.getItem())) {
@@ -209,13 +216,13 @@ public class RFMagnetItem extends EnergyContainerItemAugmentable implements ICol
                         ++itemCount;
                     }
                 }
-                if (!player.abilities.instabuild && itemCount > 0) {
+                if (!player.getAbilities().instabuild && itemCount > 0) {
                     extractEnergy(stack, energyPerUse + energyPerItem * itemCount, false);
                 }
             }
             player.swing(hand);
             stack.setPopTime(5);
-            player.level.playSound(null, player.blockPosition(), SOUND_MAGNET.get(), SoundSource.PLAYERS, 0.4F, 1.0F);
+            player.level().playSound(null, player.blockPosition(), SOUND_MAGNET.get(), SoundSource.PLAYERS, 0.4F, 1.0F);
         }
         return true;
     }
@@ -230,14 +237,12 @@ public class RFMagnetItem extends EnergyContainerItemAugmentable implements ICol
     @Override
     protected void setAttributesFromAugment(ItemStack container, CompoundTag augmentData) {
 
-        CompoundTag subTag = container.getTagElement(TAG_PROPERTIES);
-        if (subTag == null) {
-            return;
-        }
-        setAttributeFromAugmentAdd(subTag, augmentData, TAG_AUGMENT_RADIUS);
-
-        setAttributeFromAugmentString(subTag, augmentData, TAG_FILTER_TYPE);
-
+        CustomData.update(DataComponents.CUSTOM_DATA, container, data -> {
+            CompoundTag subTag = data.getCompound(TAG_PROPERTIES);
+            setAttributeFromAugmentAdd(subTag, augmentData, TAG_AUGMENT_RADIUS);
+            setAttributeFromAugmentString(subTag, augmentData, TAG_FILTER_TYPE);
+            data.put(TAG_PROPERTIES, subTag);
+        });
         super.setAttributesFromAugment(container, augmentData);
     }
     // endregion
@@ -249,7 +254,7 @@ public class RFMagnetItem extends EnergyContainerItemAugmentable implements ICol
         super.updateAugmentState(container, augments);
 
         if (!FilterHelper.hasFilter(container)) {
-            container.getOrCreateTag().remove(TAG_FILTER);
+            CustomData.update(DataComponents.CUSTOM_DATA, container, data -> data.remove(TAG_FILTER));
         }
         FILTERS.remove(container);
     }
@@ -257,7 +262,7 @@ public class RFMagnetItem extends EnergyContainerItemAugmentable implements ICol
 
     // region IFilterable
     @Override
-    public IFilter getFilter(ItemStack stack) {
+    public IFilter getFilter(ItemStack stack, HolderLookup.Provider registries) {
 
         String filterType = FilterHelper.getFilterType(stack);
         if (filterType.isEmpty()) {
@@ -270,7 +275,7 @@ public class RFMagnetItem extends EnergyContainerItemAugmentable implements ICol
         if (FILTERS.size() > MAP_CAPACITY) {
             FILTERS.clear();
         }
-        FILTERS.put(stack, FilterRegistry.getFilter(filterType, stack.getTag()));
+        FILTERS.put(stack, FilterRegistry.getFilter(filterType, registries, stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag()));
         return FILTERS.get(stack);
     }
 
@@ -285,7 +290,7 @@ public class RFMagnetItem extends EnergyContainerItemAugmentable implements ICol
     @Override
     public void onModeChange(Player player, ItemStack stack) {
 
-        player.level.playSound(null, player.blockPosition(), SOUND_MAGNET.get(), SoundSource.PLAYERS, 0.4F, 0.8F + 0.4F * getMode(stack));
+        player.level().playSound(null, player.blockPosition(), SOUND_MAGNET.get(), SoundSource.PLAYERS, 0.4F, 0.8F + 0.4F * getMode(stack));
         ProxyUtils.setOverlayMessage(player, Component.translatable("info.thermal.magnet.mode." + getMode(stack)));
     }
     // endregion

@@ -1,5 +1,12 @@
 package cofh.thermal.innovation.common.item;
 
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.component.DyedItemColor;
+import net.minecraft.world.item.component.ItemAttributeModifiers;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.entity.EquipmentSlotGroup;
+import net.minecraft.world.item.component.CustomData;
+import net.minecraft.core.component.DataComponents;
 import cofh.core.common.capability.CoreCapabilities;
 import cofh.core.common.item.IMultiModeItem;
 import cofh.core.util.ProxyUtils;
@@ -11,9 +18,7 @@ import cofh.lib.common.energy.EnergyContainerItemWrapper;
 import cofh.lib.util.Utils;
 import cofh.thermal.core.common.config.ThermalCoreConfig;
 import cofh.thermal.lib.common.item.EnergyContainerItemAugmentable;
-import com.google.common.collect.HashMultimap;
 import com.google.common.collect.ImmutableList;
-import com.google.common.collect.Multimap;
 import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
@@ -24,21 +29,16 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.*;
-import net.minecraft.world.item.enchantment.Enchantment;
-import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
-import net.neoforged.neoforge.common.TierSortingRegistry;
-import net.neoforged.neoforge.common.ToolAction;
+import net.neoforged.neoforge.common.ItemAbility;
 
 import javax.annotation.Nullable;
 import java.util.List;
@@ -49,33 +49,31 @@ import static cofh.core.util.helpers.AugmentableHelper.getPropertyWithDefault;
 import static cofh.core.util.helpers.AugmentableHelper.setAttributeFromAugmentAdd;
 import static cofh.lib.util.constants.NBTTags.*;
 import static cofh.thermal.lib.util.ThermalAugmentRules.createAllowValidator;
-import static net.neoforged.neoforge.common.ToolActions.PICKAXE_DIG;
-import static net.neoforged.neoforge.common.ToolActions.SHOVEL_DIG;
+import static net.neoforged.neoforge.common.ItemAbilities.PICKAXE_DIG;
+import static net.neoforged.neoforge.common.ItemAbilities.SHOVEL_DIG;
 
-public class RFDrillItem extends EnergyContainerItemAugmentable implements IColorableItem, DyeableLeatherItem, IMultiModeItem, IEnergyContainerItem, Vanishable {
+public class RFDrillItem extends EnergyContainerItemAugmentable implements IColorableItem, IMultiModeItem, IEnergyContainerItem {
 
-    protected static final Set<ToolAction> DEFAULT_DRILL_ACTIONS = toolActions(PICKAXE_DIG, SHOVEL_DIG);
-    protected static final Set<Enchantment> VALID_ENCHANTS = new ObjectOpenHashSet<>();
+    protected static final Set<ItemAbility> DEFAULT_DRILL_ACTIONS = Set.of(PICKAXE_DIG, SHOVEL_DIG);
 
     protected int energyPerUse = 200;
-
-    public static void setupEnchants() {
-
-        VALID_ENCHANTS.add(Enchantments.BLOCK_EFFICIENCY);
-        VALID_ENCHANTS.add(Enchantments.SILK_TOUCH);
-        VALID_ENCHANTS.add(Enchantments.BLOCK_FORTUNE);
-    }
 
     public RFDrillItem(Properties builder, int maxEnergy, int maxTransfer) {
 
         super(builder, maxEnergy, maxTransfer);
 
-        ProxyUtils.registerItemModelProperty(this, new ResourceLocation("color"), (stack, world, entity, seed) -> (hasCustomColor(stack) ? 1.0F : 0));
-        ProxyUtils.registerItemModelProperty(this, new ResourceLocation("state"), (stack, world, entity, seed) -> (getEnergyStored(stack) > 0 ? 0.5F : 0) + (isActive(stack) ? 0.25F : 0));
+        ProxyUtils.registerItemModelProperty(this, ResourceLocation.parse("color"), (stack, world, entity, seed) -> (stack.has(DataComponents.DYED_COLOR) ? 1.0F : 0));
+        ProxyUtils.registerItemModelProperty(this, ResourceLocation.parse("state"), (stack, world, entity, seed) -> (getEnergyStored(stack) > 0 ? 0.5F : 0) + (isActive(stack) ? 0.25F : 0));
         ProxyUtils.registerColorable(this);
 
         numSlots = () -> ThermalCoreConfig.toolAugments;
         augValidator = createAllowValidator(TAG_AUGMENT_TYPE_UPGRADE, TAG_AUGMENT_TYPE_RF, TAG_AUGMENT_TYPE_AREA_EFFECT);
+    }
+
+    @Override
+    public int getColor(ItemStack stack, int tintIndex) {
+
+        return tintIndex == 0 ? DyedItemColor.getOrDefault(stack, 0xFFFFFFFF) : 0xFFFFFFFF;
     }
 
     @Override
@@ -100,36 +98,28 @@ public class RFDrillItem extends EnergyContainerItemAugmentable implements IColo
     }
 
     @Override
-    public boolean canApplyAtEnchantingTable(ItemStack stack, Enchantment enchantment) {
-
-        return super.canApplyAtEnchantingTable(stack, enchantment) || VALID_ENCHANTS.contains(enchantment);
-    }
-
-    @Override
     public float getDestroySpeed(ItemStack stack, BlockState state) {
 
         return state.is(BlockTags.MINEABLE_WITH_PICKAXE) || state.is(BlockTags.MINEABLE_WITH_SHOVEL) ? getEfficiency(stack) : super.getDestroySpeed(stack, state);
     }
 
     @Override
-    public Multimap<Attribute, AttributeModifier> getAttributeModifiers(EquipmentSlot slot, ItemStack stack) {
+    public ItemAttributeModifiers getDefaultAttributeModifiers(ItemStack stack) {
 
-        Multimap<Attribute, AttributeModifier> multimap = HashMultimap.create();
-        if (slot == EquipmentSlot.MAINHAND) {
-            float damage = getAttackDamage(stack);
-            float speed = getAttackSpeed(stack);
-            if (damage != 0.0F) {
-                multimap.put(Attributes.ATTACK_DAMAGE, new AttributeModifier(BASE_ATTACK_DAMAGE_UUID, "Tool modifier", damage, AttributeModifier.Operation.ADDITION));
-            }
-            if (speed != 0.0F) {
-                multimap.put(Attributes.ATTACK_SPEED, new AttributeModifier(BASE_ATTACK_SPEED_UUID, "Tool modifier", speed, AttributeModifier.Operation.ADDITION));
-            }
+        var modifiers = ItemAttributeModifiers.builder();
+        float damage = getAttackDamage(stack);
+        float speed = getAttackSpeed(stack);
+        if (damage != 0.0F) {
+            modifiers.add(Attributes.ATTACK_DAMAGE, new AttributeModifier(BASE_ATTACK_DAMAGE_ID, damage, AttributeModifier.Operation.ADD_VALUE), EquipmentSlotGroup.MAINHAND);
         }
-        return multimap;
+        if (speed != 0.0F) {
+            modifiers.add(Attributes.ATTACK_SPEED, new AttributeModifier(BASE_ATTACK_SPEED_ID, speed, AttributeModifier.Operation.ADD_VALUE), EquipmentSlotGroup.MAINHAND);
+        }
+        return modifiers.build();
     }
 
     @Override
-    public boolean canPerformAction(ItemStack stack, ToolAction toolAction) {
+    public boolean canPerformAction(ItemStack stack, ItemAbility toolAction) {
 
         return DEFAULT_DRILL_ACTIONS.contains(toolAction);
     }
@@ -141,15 +131,15 @@ public class RFDrillItem extends EnergyContainerItemAugmentable implements IColo
             return false;
         }
         if (state.is(BlockTags.MINEABLE_WITH_PICKAXE) || state.is(BlockTags.MINEABLE_WITH_SHOVEL)) {
-            return TierSortingRegistry.isCorrectTierForDrops(getHarvestTier(stack), state);
+            return !state.is(getHarvestTier(stack).getIncorrectBlocksForDrops());
         }
         return false;
     }
 
     @Override
-    public <T extends LivingEntity> int damageItem(ItemStack stack, int amount, T entity, Consumer<T> onBroken) {
+    public <T extends LivingEntity> int damageItem(ItemStack stack, int amount, T entity, Consumer<Item> onBroken) {
 
-        if (entity instanceof Player player && !player.abilities.instabuild) {
+        if (entity instanceof Player player && !player.getAbilities().instabuild) {
             extractEnergy(stack, getEnergyPerUse(stack), false);
         }
         return 0;
@@ -158,7 +148,7 @@ public class RFDrillItem extends EnergyContainerItemAugmentable implements IColo
     @Override
     public boolean hurtEnemy(ItemStack stack, LivingEntity target, LivingEntity attacker) {
 
-        if (attacker instanceof Player player && !player.abilities.instabuild) {
+        if (attacker instanceof Player player && !player.getAbilities().instabuild) {
             extractEnergy(stack, getEnergyPerUse(stack) * 2, false);
         }
         return true;
@@ -168,7 +158,7 @@ public class RFDrillItem extends EnergyContainerItemAugmentable implements IColo
     public boolean mineBlock(ItemStack stack, Level worldIn, BlockState state, BlockPos pos, LivingEntity entityLiving) {
 
         if (Utils.isServerWorld(worldIn) && state.getDestroySpeed(worldIn, pos) != 0.0F) {
-            if (entityLiving instanceof Player player && !player.abilities.instabuild) {
+            if (entityLiving instanceof Player player && !player.getAbilities().instabuild) {
                 extractEnergy(stack, getEnergyPerUse(stack), false);
             }
         }
@@ -176,7 +166,7 @@ public class RFDrillItem extends EnergyContainerItemAugmentable implements IColo
     }
 
     @Override
-    public boolean onEntitySwing(ItemStack stack, LivingEntity entity) {
+    public boolean onEntitySwing(ItemStack stack, LivingEntity entity, InteractionHand hand) {
 
         setActive(stack, entity);
         return true;
@@ -188,10 +178,10 @@ public class RFDrillItem extends EnergyContainerItemAugmentable implements IColo
         if (!hasActiveTag(stack)) {
             return;
         }
-        long activeTime = stack.getOrCreateTag().getLong(TAG_ACTIVE);
+        long activeTime = stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag().getLong(TAG_ACTIVE);
 
-        if (entityIn.level.getGameTime() > activeTime) {
-            stack.getOrCreateTag().remove(TAG_ACTIVE);
+        if (entityIn.level().getGameTime() > activeTime) {
+            CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> tag.remove(TAG_ACTIVE));
         }
     }
 
@@ -199,12 +189,11 @@ public class RFDrillItem extends EnergyContainerItemAugmentable implements IColo
     @Override
     protected void setAttributesFromAugment(ItemStack container, CompoundTag augmentData) {
 
-        CompoundTag subTag = container.getTagElement(TAG_PROPERTIES);
-        if (subTag == null) {
-            return;
-        }
-        setAttributeFromAugmentAdd(subTag, augmentData, TAG_AUGMENT_RADIUS);
-
+        CustomData.update(DataComponents.CUSTOM_DATA, container, data -> {
+            CompoundTag subTag = data.getCompound(TAG_PROPERTIES);
+            setAttributeFromAugmentAdd(subTag, augmentData, TAG_AUGMENT_RADIUS);
+            data.put(TAG_PROPERTIES, subTag);
+        });
         super.setAttributesFromAugment(container, augmentData);
     }
 
@@ -279,7 +268,7 @@ public class RFDrillItem extends EnergyContainerItemAugmentable implements IColo
         if (getNumModes(stack) <= 1) {
             return;
         }
-        player.level.playSound(null, player.blockPosition(), SoundEvents.LEVER_CLICK, SoundSource.PLAYERS, 0.4F, 1.0F - 0.1F * getMode(stack));
+        player.level().playSound(null, player.blockPosition(), SoundEvents.LEVER_CLICK, SoundSource.PLAYERS, 0.4F, 1.0F - 0.1F * getMode(stack));
         int radius = getMode(stack) * 2 + 1;
         if (radius <= 1) {
             ProxyUtils.setOverlayMessage(player, Component.translatable("info.cofh.single_block"));

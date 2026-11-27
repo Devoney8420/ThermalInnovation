@@ -1,5 +1,8 @@
 package cofh.thermal.innovation.common.item;
 
+import net.minecraft.world.item.component.CustomData;
+import net.minecraft.world.item.component.DyedItemColor;
+import net.minecraft.core.component.DataComponents;
 import cofh.core.common.item.IMultiModeItem;
 import cofh.core.util.ProxyUtils;
 import cofh.core.util.helpers.FluidHelper;
@@ -20,11 +23,9 @@ import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.DyeableLeatherItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
-import net.minecraft.world.item.Vanishable;
-import net.minecraft.world.item.alchemy.PotionUtils;
+import cofh.core.common.fluid.PotionFluid;
 import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.fluids.FluidStack;
 
@@ -41,7 +42,7 @@ import static cofh.lib.util.helpers.StringHelper.getTextComponent;
 import static cofh.thermal.lib.util.ThermalAugmentRules.createAllowValidator;
 import static net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction.EXECUTE;
 
-public class PotionInfuserItem extends FluidContainerItemAugmentable implements IColorableItem, DyeableLeatherItem, IMultiModeItem, Vanishable {
+public class PotionInfuserItem extends FluidContainerItemAugmentable implements IColorableItem, IMultiModeItem {
 
     protected int fluidPerCycle = 50;
     protected int fluidPerUse = 250;
@@ -50,8 +51,8 @@ public class PotionInfuserItem extends FluidContainerItemAugmentable implements 
 
         this(builder, fluidCapacity, FluidHelper::hasPotionTag);
 
-        ProxyUtils.registerItemModelProperty(this, new ResourceLocation("color"), (stack, world, entity, seed) -> (hasCustomColor(stack) ? 1.0F : 0));
-        ProxyUtils.registerItemModelProperty(this, new ResourceLocation("state"), (stack, world, entity, seed) -> (getFluidAmount(stack) > 0 ? 0.5F : 0) + (getMode(stack) > 0 ? 0.25F : 0));
+        ProxyUtils.registerItemModelProperty(this, ResourceLocation.parse("color"), (stack, world, entity, seed) -> (stack.has(DataComponents.DYED_COLOR) ? 1.0F : 0));
+        ProxyUtils.registerItemModelProperty(this, ResourceLocation.parse("state"), (stack, world, entity, seed) -> (getFluidAmount(stack) > 0 ? 0.5F : 0) + (getMode(stack) > 0 ? 0.25F : 0));
         ProxyUtils.registerColorable(this);
 
         numSlots = () -> ThermalCoreConfig.toolAugments;
@@ -96,7 +97,7 @@ public class PotionInfuserItem extends FluidContainerItemAugmentable implements 
 
         FluidStack fluid = getFluid(stack);
         List<MobEffectInstance> effects = new ArrayList<>();
-        for (MobEffectInstance effect : PotionUtils.getAllEffects(fluid.getTag())) {
+        for (MobEffectInstance effect : PotionFluid.potionContents(fluid).getAllEffects()) {
             effects.add(new MobEffectInstance(effect.getEffect(), getEffectDuration(effect, stack), getEffectAmplifier(effect, stack), effect.isAmbient(), effect.isVisible()));
         }
         potionTooltip(stack, worldIn, tooltip, flagIn, effects);
@@ -123,16 +124,16 @@ public class PotionInfuserItem extends FluidContainerItemAugmentable implements 
 
         FluidStack fluid = getFluid(stack);
         if (fluid != null && fluid.getAmount() >= fluidPerUse) {
-            if (Utils.isServerWorld(entity.level)) {
-                for (MobEffectInstance effect : PotionUtils.getAllEffects(fluid.getTag())) {
-                    if (effect.getEffect().isInstantenous()) {
-                        effect.getEffect().applyInstantenousEffect(player, player, entity, getEffectAmplifier(effect, stack), 0.5D);
+            if (Utils.isServerWorld(entity.level())) {
+                for (MobEffectInstance effect : PotionFluid.potionContents(fluid).getAllEffects()) {
+                    if (effect.getEffect().value().isInstantenous()) {
+                        effect.getEffect().value().applyInstantenousEffect(player, player, entity, getEffectAmplifier(effect, stack), 0.5D);
                     } else {
                         MobEffectInstance potion = new MobEffectInstance(effect.getEffect(), getEffectDuration(effect, stack) / 2, getEffectAmplifier(effect, stack), effect.isAmbient(), effect.isVisible());
                         entity.addEffect(potion);
                     }
                 }
-                if (!player.abilities.instabuild) {
+                if (!player.getAbilities().instabuild) {
                     drain(stack, fluidPerUse, EXECUTE);
                 }
             }
@@ -164,21 +165,21 @@ public class PotionInfuserItem extends FluidContainerItemAugmentable implements 
         FluidStack fluid = getFluid(stack);
         if (fluid != null && fluid.getAmount() >= fluidPerCycle) {
             boolean used = false;
-            for (MobEffectInstance effect : PotionUtils.getAllEffects(fluid.getTag())) {
+            for (MobEffectInstance effect : PotionFluid.potionContents(fluid).getAllEffects()) {
                 MobEffectInstance active = living.getActiveEffectsMap().get(effect.getEffect());
 
                 if (active != null && active.getDuration() >= 40) {
                     continue;
                 }
-                if (effect.getEffect().isInstantenous()) {
-                    effect.getEffect().applyInstantenousEffect(null, null, (LivingEntity) entityIn, getEffectAmplifier(effect, stack), 0.5D);
+                if (effect.getEffect().value().isInstantenous()) {
+                    effect.getEffect().value().applyInstantenousEffect(null, null, (LivingEntity) entityIn, getEffectAmplifier(effect, stack), 0.5D);
                 } else {
                     MobEffectInstance potion = new MobEffectInstance(effect.getEffect(), getEffectDuration(effect, stack) / 4, getEffectAmplifier(effect, stack), effect.isAmbient(), false);
                     living.addEffect(potion);
                 }
                 used = true;
             }
-            if (entityIn instanceof Player && ((Player) entityIn).abilities.instabuild) {
+            if (entityIn instanceof Player && ((Player) entityIn).getAbilities().instabuild) {
                 return;
             }
             if (used) {
@@ -191,13 +192,12 @@ public class PotionInfuserItem extends FluidContainerItemAugmentable implements 
     @Override
     protected void setAttributesFromAugment(ItemStack container, CompoundTag augmentData) {
 
-        CompoundTag subTag = container.getTagElement(TAG_PROPERTIES);
-        if (subTag == null) {
-            return;
-        }
-        setAttributeFromAugmentAdd(subTag, augmentData, TAG_AUGMENT_POTION_AMPLIFIER);
-        setAttributeFromAugmentAdd(subTag, augmentData, TAG_AUGMENT_POTION_DURATION);
-
+        CustomData.update(DataComponents.CUSTOM_DATA, container, data -> {
+            CompoundTag subTag = data.getCompound(TAG_PROPERTIES);
+            setAttributeFromAugmentAdd(subTag, augmentData, TAG_AUGMENT_POTION_AMPLIFIER);
+            setAttributeFromAugmentAdd(subTag, augmentData, TAG_AUGMENT_POTION_DURATION);
+            data.put(TAG_PROPERTIES, subTag);
+        });
         super.setAttributesFromAugment(container, augmentData);
     }
 
@@ -206,18 +206,18 @@ public class PotionInfuserItem extends FluidContainerItemAugmentable implements 
         if (Utils.isFakePlayer(player) || !player.isSecondaryUseActive()) {
             return false;
         }
-        if (Utils.isServerWorld(player.level)) {
+        if (Utils.isServerWorld(player.level())) {
             FluidStack fluid = getFluid(stack);
-            if (fluid != null && (fluid.getAmount() >= fluidPerUse || player.abilities.instabuild)) {
-                for (MobEffectInstance effect : PotionUtils.getAllEffects(fluid.getTag())) {
-                    if (effect.getEffect().isInstantenous()) {
-                        effect.getEffect().applyInstantenousEffect(null, null, player, getEffectAmplifier(effect, stack), 1.0D);
+            if (fluid != null && (fluid.getAmount() >= fluidPerUse || player.getAbilities().instabuild)) {
+                for (MobEffectInstance effect : PotionFluid.potionContents(fluid).getAllEffects()) {
+                    if (effect.getEffect().value().isInstantenous()) {
+                        effect.getEffect().value().applyInstantenousEffect(null, null, player, getEffectAmplifier(effect, stack), 1.0D);
                     } else {
                         MobEffectInstance potion = new MobEffectInstance(effect.getEffect(), getEffectDuration(effect, stack), getEffectAmplifier(effect, stack), effect.isAmbient(), false);
                         player.addEffect(potion);
                     }
                 }
-                if (!player.abilities.instabuild) {
+                if (!player.getAbilities().instabuild) {
                     drain(stack, fluidPerUse, EXECUTE);
                 }
             }
@@ -233,12 +233,11 @@ public class PotionInfuserItem extends FluidContainerItemAugmentable implements 
     public int getColor(ItemStack item, int colorIndex) {
 
         if (colorIndex == 0) {
-            CompoundTag nbt = item.getTagElement("display");
-            return nbt != null && nbt.contains("color", 99) ? nbt.getInt("color") : 0xFFFFFF;
+            return DyedItemColor.getOrDefault(item, 0xFFFFFFFF);
         } else if (colorIndex == 2) {
-            return getFluidAmount(item) > 0 ? FluidHelper.color(getFluid(item)) : 0xFFFFFF;
+            return getFluidAmount(item) > 0 ? FluidHelper.color(getFluid(item)) | 0xFF000000 : 0xFFFFFFFF;
         }
-        return 0xFFFFFF;
+        return 0xFFFFFFFF;
     }
     // endregion
 
@@ -246,7 +245,7 @@ public class PotionInfuserItem extends FluidContainerItemAugmentable implements 
     @Override
     public void onModeChange(Player player, ItemStack stack) {
 
-        player.level.playSound(null, player.blockPosition(), SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.4F, 0.6F + 0.2F * getMode(stack));
+        player.level().playSound(null, player.blockPosition(), SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.4F, 0.6F + 0.2F * getMode(stack));
         ProxyUtils.setOverlayMessage(player, Component.translatable("info.thermal.infuser.mode." + getMode(stack)));
     }
     // endregion

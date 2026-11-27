@@ -1,5 +1,7 @@
 package cofh.thermal.innovation.init.data.providers;
 
+import java.util.concurrent.CompletableFuture;
+import net.minecraft.core.HolderLookup;
 import cofh.lib.init.data.RecipeProviderCoFH;
 import cofh.lib.init.tags.ItemTagsCoFH;
 import net.minecraft.data.PackOutput;
@@ -16,9 +18,9 @@ import static net.minecraft.data.recipes.RecipeCategory.TOOLS;
 
 public class TInoRecipeProvider extends RecipeProviderCoFH {
 
-    public TInoRecipeProvider(PackOutput output) {
+    public TInoRecipeProvider(PackOutput output, CompletableFuture<HolderLookup.Provider> registries) {
 
-        super(output, ID_THERMAL);
+        super(output, ID_THERMAL, registries);
 
     }
 
@@ -90,7 +92,7 @@ public class TInoRecipeProvider extends RecipeProviderCoFH {
         ShapedRecipeBuilder.shaped(TOOLS, reg.get(ID_FLUID_RESERVOIR))
                 .define('B', Items.BUCKET)
                 .define('C', Tags.Items.INGOTS_COPPER)
-                .define('G', Tags.Items.GLASS)
+                .define('G', Tags.Items.GLASS_BLOCKS)
                 .define('P', redstoneServo)
                 .define('R', reg.get("cured_rubber"))
                 .pattern("CRC")
@@ -114,7 +116,7 @@ public class TInoRecipeProvider extends RecipeProviderCoFH {
                 .define('B', Items.GLASS_BOTTLE)
                 .define('C', Tags.Items.INGOTS_COPPER)
                 .define('G', ItemTagsCoFH.GEARS_SILVER)
-                .define('S', Tags.Items.STRING)
+                .define('S', Tags.Items.STRINGS)
                 .define('R', reg.get("cured_rubber"))
                 .pattern("C C")
                 .pattern("BGS")
